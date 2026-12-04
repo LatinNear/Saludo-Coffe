@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Un Café Para Ti ☕</title>
+    <!-- Fuente Pixel Art clásica de Google Fonts con respaldo monospace -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    
+    <style>
+        /* Estilos base y reset para estética retro nítida */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: #2b1d16;
+            color: #fdf6e3;
+            font-family: 'Press Start 2P', 'Courier New', monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+            padding: 16px;
+        }
+
+        /* Contenedor principal tipo consola portátil / marco de madera */
+        .game-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 480px;
+            background: #4a3222;
+            border: 6px solid #1e130c;
+            box-shadow: 
+                inset 0 0 0 4px #6e4a32,
+                0 12px 24px rgba(0, 0, 0, 0.6);
+            border-radius: 12px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Barra superior con botón de sonido */
+        .top-bar {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            padding: 0 4px;
+        }
+
+        .badge {
+            font-size: 10px;
+            color: #e6c89c;
+            letter-spacing: 1px;
+        }
+
+        .sound-btn {
+            background: #6e4a32;
+            border: 3px solid #1e130c;
+            color: #fdf6e3;
+            font-family: inherit;
+            font-size: 10px;
+            padding: 6px 10px;
+            cursor: pointer;
+            box-shadow: inset -2px -2px 0px #3d281a, inset 2px 2px 0px #8f6244;
+            transition: transform 0.05s;
+        }
+
+        .sound-btn:active {
+            transform: translateY(2px);
+            box-shadow: inset 2px 2px 0px #3d281a;
+        }
+
+        /* Lienzo Pixel Art nítido */
+        .canvas-container {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 4 / 3;
+            background-color: #3b2618;
+            border: 4px solid #1e130c;
+            overflow: hidden;
+            cursor: pointer;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            /* Clave para que los píxeles se vean perfectamente nítidos al escalar */
+            image-rendering: -moz-crisp-edges;
+            image-rendering: -webkit-crisp-edges;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+
+        /* Controles inferiores retro */
+        .controls-area {
+            width: 100%;
+            min-height: 54px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-top: 12px;
+        }
+
+        .retro-btn {
+            background: #d97736;
+            color: #fff8eb;
+            border: 4px solid #1e130c;
+            font-family: inherit;
+            font-size: 12px;
+            padding: 12px 20px;
+            cursor: pointer;
+            box-shadow: 
+                inset -3px -3px 0px #9c4a16,
+                inset 3px 3px 0px #f59c62,
+                0 4px 0 #1e130c;
+            text-transform: uppercase;
+            display: none; /* Oculto inicialmente */
+            animation: popIn 0.3s steps(3) forwards;
+        }
+
+        .retro-btn:hover {
+            background: #e38242;
+        }
+
+        .retro-btn:active {
+            transform: translateY(3px);
+            box-shadow: 
+                inset 2px 2px 0px #9c4a16,
+                0 1px 0 #1e130c;
+        }
+
+        .hint-text {
+            font-size: 11px;
+            color: #e6c89c;
+            text-align: center;
+            line-height: 1.5;
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0.8); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        /* Ajustes responsivos para pantallas muy pequeñas */
+        @media (max-width: 360px) {
+            .badge { font-size: 8px; }
+            .retro-btn { font-size: 10px; padding: 10px 14px; }
+            .hint-text { font-size: 9px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-wrapper">
+        <!-- Barra superior -->
+        <div class="top-bar">
+            <span class="badge">☕ PAUSA DEL DÍA</span>
+            <button id="soundToggle" class="sound-btn" aria-label="Alternar sonido">🔊 SFX: ON</button>
+        </div>
+
+        <!-- Pantalla del juego / escena pixel art -->
+        <div class="canvas-container" id="canvasBox">
+            <canvas id="pixelCanvas" width="160" height="120"></canvas>
+        </div>
+
+        <!-- Área de interacción / botón de reinicio -->
+        <div class="controls-area">
+            <p id="statusText" class="hint-text">Toca la taza de café...</p>
+            <button id="replayBtn" class="retro-btn">↻ Servir otro café</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * CONFIGURACIÓN Y MOTOR PIXEL ART
+         * Resolución interna baja (160x120) escalada con CSS para lograr
+         * una estética auténtica de consola portátil de 16 bits.
+         */
+        const canvas = document.getElementById('pixelCanvas');
+        const ctx = canvas.getContext('2d');
+        const replayBtn = document.getElementById('replayBtn');
+        const statusText = document.getElementById('statusText');
+        const soundToggle = document.getElementById('soundToggle');
+
+        // Resolución nativa en píxeles
+        const W = 160;
+        const H = 120;
+
+        // Estado de audio
+        let soundEnabled = true;
+        let audioCtx = null;
+
+        /**
+         * SINTETIZADOR DE SONIDO 8-BIT (Web Audio API)
+         * Genera efectos retro sin depender de archivos externos.
+         */
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playTone(freq, type, duration, delay = 0, slideTo = null) {
+            if (!soundEnabled) return;
+            try {
+                initAudio();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                
+                const startTime = audioCtx.currentTime + delay;
+                osc.frequency.setValueAtTime(freq, startTime);
+                if (slideTo) {
+                    osc.frequency.exponentialRampToValueAtTime(slideTo, startTime + duration);
+                }
+
+                gain.gain.setValueAtTime(0.08, startTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                osc.start(startTime);
+                osc.stop(startTime + duration);
+            } catch (e) {
+                // Ignorar errores de audio en navegadores restrictivos
+            }
+        }
+
+        function playStepSound() {
+            playTone(140, 'triangle', 0.05);
+        }
+
+        function playSlurpSound() {
+            // Efecto retro de sorbo ascendente
+            playTone(220, 'square', 0.18, 0, 520);
+        }
+
+        function playHeartSound() {
+            // Melodía corta de felicidad estilo RPG
+            playTone(523.25, 'square', 0.1, 0);      // Do5
+            playTone(659.25, 'square', 0.1, 0.1);    // Mi5
+            playTone(783.99, 'square', 0.2, 0.2);    // Sol5
+        }
+
+        soundToggle.addEventListener('click', (e) => {
+            e.stopPropagation();
+            soundEnabled = !soundEnabled;
+            soundToggle.textContent = soundEnabled ? '🔊 SFX: ON' : '🔇 SFX: OFF';
+            if (soundEnabled) playTone(440, 'square', 0.08);
+        });
+
+        /**
+         * PALETA DE COLORES CÁLIDA (Estilo cafetería acogedora)
+         */
+        const PALETTE = {
+            wallDark: '#3b2417',
+            wallMid: '#4f3120',
+            wallLight: '#633e28',
+            windowFrame: '#24140c',
+            windowSky: '#1f263b',
+            windowMoon: '#f7e49c',
+            windowGlow: '#593c28',
+            tableTop: '#8c5531',
+            tableHighlight: '#a8693e',
+            tableShadow: '#5e361c',
+            tableEdge: '#29160a',
+            cupWhite: '#f5efe6',
+            cupShade: '#cfc3b2',
+            cupOutline: '#1f130d',
+            coffeeDark: '#381c0e',
+            coffeeMid: '#592e18',
+            steam: 'rgba(255, 250, 240, 0.65)',
+            skin: '#f5c29b',
+            skinShade: '#d99b72',
+            hair: '#3d2214',
+            shirt: '#d9534f',
+            shirtShade: '#a83834',
+            scarf: '#f0ad4e',
+            pants: '#34495e',
+            heart: '#ff4d6d',
+            heartHighlight: '#ffb3c1'
+        };
+
+        /**
+         * VARIABLES DE ESTADO DE LA ESCENA Y ANIMACIÓN
+         */
+        let gameState = 'IDLE'; // IDLE | WALKING_IN | REACHING | DRINKING | HAPPY | DONE
+        let frameCount = 0;
+        let stateTimer = 0;
+
+        // Posición de la taza sobre la mesa
+        const MUG_POS = { x: 102, y: 74 };
+
+        // Estado del personaje
+        const character = {
+            x: -24,         // Empieza fuera de pantalla a la izquierda
+            y: 54,          // Altura alineada detrás/junto a la mesa
+            targetX: 74,    // Posición junto a la taza
+            walkCycle: 0,
+            holdingMug: false,
+            sipping: false
+        };
+
+        // Partículas de vapor y corazones
+        let steamParticles = [];
+        let hearts = [];
+
+        /**
+         * FUNCIONES DE DIBUJO PIXEL A PIXEL
+         */
+        function drawRect(x, y, w, h, color) {
+            ctx.fillStyle = color;
+            ctx.fillRect(Math.floor(x), Math.floor(y), Math.floor(w), Math.floor(h));
+        }
+
+        // 1. Fondo acogedor (Pared de madera, ventana nocturna cálida y mesa)
+        function drawBackground() {
+            // Pared
+            drawRect(0, 0, W, 86, PALETTE.wallMid);
+            // Tablones verticales sutiles
+            for (let x = 0; x < W; x += 20) {
+                drawRect(x, 0, 1, 86, PALETTE.wallDark);
+                drawRect(x + 1, 0, 1, 86, PALETTE.wallLight);
+            }
+
+            // Ventana acogedora a la izquierda
+            const winX = 16, winY = 14, winW = 36, winH = 42;
+            drawRect(winX - 2, winY - 2, winW + 4, winH + 4, PALETTE.windowFrame);
+            drawRect(winX, winY, winW, winH, PALETTE.windowSky);
+            // Estrellas y luna pixeladas
+            drawRect(winX + 24, winY + 8, 5, 5, PALETTE.windowMoon);
+            drawRect(winX + 23, winY + 9, 7, 3, PALETTE.windowMoon);
+            drawRect(winX + 8, winY + 10, 1, 1, '#ffffff');
+            drawRect(winX + 14, winY + 22, 1, 1, '#ffffff');
+            drawRect(winX + 28, winY + 26, 1, 1, '#ffffff');
+            // Marcos interiores de la ventana
+            drawRect(winX + 17, winY, 2, winH, PALETTE.windowFrame);
+            drawRect(winX, winY + 20, winW, 2, PALETTE.windowFrame);
+            // Repisa de ventana
+            drawRect(winX - 4, winY + winH + 2, winW + 8, 3, PALETTE.tableHighlight);
+
+            // Cuadro pequeño decorativo a la derecha
+            drawRect(124, 18, 20, 24, PALETTE.windowFrame);
+            drawRect(126, 20, 16, 20, '#e6c89c');
+            drawRect(130, 26, 8, 8, '#6b8e23'); // Plantita minimalista
+
+            // Mesa de madera en primer plano
+            drawRect(0, 84, W, 3, PALETTE.tableEdge);
+            drawRect(0, 87, W, 3, PALETTE.tableHighlight);
+            drawRect(0, 90, W, 24, PALETTE.tableTop);
+            // Vetas de la madera en la mesa
+            drawRect(12, 95, 28, 1, PALETTE.tableShadow);
+            drawRect(85, 102, 34, 1, PALETTE.tableShadow);
+            drawRect(30, 108, 22, 1, PALETTE.tableHighlight);
+            // Borde inferior oscuro de la mesa
+            drawRect(0, 114, W, 6, PALETTE.tableShadow);
+        }
+
+        // 2. Personaje estilo RPG clásico (16-bit)
+        function drawCharacter() {
+            const x = Math.floor(character.x);
+            // Rebote vertical al caminar
+            const bobY = (gameState === 'WALKING_IN') ? Math.abs(Math.sin(character.walkCycle * 0.4)) * -2 : 0;
+            // Inclinación leve al beber
+            const sipOffsetY = character.sipping ? -1 : 0;
+            const y = Math.floor(character.y + bobY + sipOffsetY);
+
+            // Sombra en el suelo/detrás de mesa
+            drawRect(x + 4, 82, 14, 3, 'rgba(0,0,0,0.3)');
+
+            // Cabello (parte trasera)
+            drawRect(x + 4, y + 2, 14, 12, PALETTE.hair);
+
+            // Cabeza / Rostro
+            drawRect(x + 5, y + 4, 12, 11, PALETTE.skin);
+            drawRect(x + 5, y + 13, 12, 2, PALETTE.skinShade);
+
+            // Flequillo del cabello
+            drawRect(x + 4, y + 1, 14, 4, PALETTE.hair);
+            drawRect(x + 4, y + 4, 3, 5, PALETTE.hair);
+            drawRect(x + 15, y + 4, 2, 3, PALETTE.hair);
+
+            // Ojos (mirando a la derecha hacia el café)
+            if (gameState === 'HAPPY' || character.sipping) {
+                // Ojos cerrados de felicidad (^ ^)
+                drawRect(x + 10, y + 8, 2, 1, PALETTE.cupOutline);
+                drawRect(x + 14, y + 8, 2, 1, PALETTE.cupOutline);
+                // Mejillas sonrojadas
+                drawRect(x + 9, y + 10, 2, 1, '#ff8fa3');
+                drawRect(x + 15, y + 10, 2, 1, '#ff8fa3');
+            } else {
+                // Ojos abiertos
+                drawRect(x + 10, y + 7, 2, 3, PALETTE.cupOutline);
+                drawRect(x + 14, y + 7, 2, 3, PALETTE.cupOutline);
+                // Brillo en los ojos
+                drawRect(x + 10, y + 7, 1, 1, '#ffffff');
+                drawRect(x + 14, y + 7, 1, 1, '#ffffff');
+            }
+
+            // Bufanda acogedora
+            drawRect(x + 5, y + 15, 12, 3, PALETTE.scarf);
+            drawRect(x + 6, y + 18, 3, 4, PALETTE.scarf); // Punta de bufanda
+
+            // Torso / Suéter
+            drawRect(x + 5, y + 18, 12, 10, PALETTE.shirt);
+            drawRect(x + 5, y + 25, 12, 3, PALETTE.shirtShade);
+
+            // Brazo derecho (animado según acción)
+            if (character.holdingMug) {
+                // Brazo levantado sosteniendo la taza
+                drawRect(x + 13, y + 17, 6, 4, PALETTE.shirt);
+                drawRect(x + 18, y + 16, 3, 3, PALETTE.skin);
+            } else {
+                // Balanceo de brazo al caminar
+                const armSwing = (gameState === 'WALKING_IN') ? Math.sin(character.walkCycle * 0.4) * 2 : 0;
+                drawRect(x + 9 + armSwing, y + 18, 4, 7, PALETTE.shirtShade);
+                drawRect(x + 9 + armSwing, y + 24, 4, 2, PALETTE.skin);
+            }
+        }
+
+        // 3. Taza de café pixel art
+        function drawMug(x, y) {
+            const mx = Math.floor(x);
+            const my = Math.floor(y);
+
+            // Sombra en la mesa (solo si está apoyada)
+            if (!character.holdingMug) {
+                drawRect(mx - 1, my + 14, 18, 3, PALETTE.tableShadow);
+            }
+
+            // Asa de la taza (a la derecha)
+            drawRect(mx + 14, my + 3, 4, 2, PALETTE.cupOutline);
+            drawRect(mx + 16, my + 5, 2, 5, PALETTE.cupOutline);
+            drawRect(mx + 14, my + 10, 4, 2, PALETTE.cupOutline);
+            drawRect(mx + 14, my + 5, 2, 5, PALETTE.cupShade);
+
+            // Contorno exterior de la taza
+            drawRect(mx + 1, my, 12, 1, PALETTE.cupOutline);     // Borde superior
+            drawRect(mx, my + 1, 1, 12, PALETTE.cupOutline);      // Lado izquierdo
+            drawRect(mx + 13, my + 1, 1, 12, PALETTE.cupOutline); // Lado derecho
+            drawRect(mx + 1, my + 13, 12, 1, PALETTE.cupOutline); // Base
+
+            // Cuerpo cerámico de la taza
+            drawRect(mx + 1, my + 1, 12, 12, PALETTE.cupWhite);
+            // Sombreado lateral derecho
+            drawRect(mx + 10, my + 2, 3, 11, PALETTE.cupShade);
+            // Detalle decorativo (corazoncito o franja en la taza)
+            drawRect(mx + 5, my + 6, 3, 2, PALETTE.shirt);
+            drawRect(mx + 6, my + 8, 1, 1, PALETTE.shirt);
+
+            // Café interior visible en el borde superior
+            drawRect(mx + 2, my + 1, 10, 2, PALETTE.coffeeDark);
+            drawRect(mx + 3, my + 1, 6, 1, PALETTE.coffeeMid);
+        }
+
+        // 4. Vapor pixelado animado
+        function updateAndDrawSteam(originX, originY) {
+            // Generar nueva partícula de vapor periódicamente
+            if (frameCount % 18 === 0) {
+                steamParticles.push({
+                    x: originX + 3 + Math.floor(Math.random() * 7),
+                    y: originY - 2,
+                    life: 0,
+                    maxLife: 45 + Math.floor(Math.random() * 15),
+                    offset: Math.random() * Math.PI * 2
+                });
+            }
+
+            for (let i = steamParticles.length - 1; i >= 0; i--) {
+                const p = steamParticles[i];
+                p.life++;
+                p.y -= 0.25;
+                // Movimiento serpenteante pixelado
+                const waveX = Math.round(Math.sin(p.life * 0.12 + p.offset) * 1.5);
+
+                if (p.life >= p.maxLife) {
+                    steamParticles.splice(i, 1);
+                    continue;
+                }
+
+                // Desvanecimiento gradual
+                const alpha = 1 - (p.life / p.maxLife);
+                ctx.fillStyle = `rgba(255, 250, 240, ${alpha * 0.75})`;
+                ctx.fillRect(Math.floor(p.x + waveX), Math.floor(p.y), 2, 2);
+            }
+        }
+
+        // 5. Flecha indicadora flotante (Estado inicial)
+        function drawFloatingPrompt() {
+            if (gameState !== 'IDLE') return;
+
+            const bounce = Math.round(Math.sin(frameCount * 0.1) * 2);
+            const ax = MUG_POS.x + 5;
+            const ay = MUG_POS.y - 16 + bounce;
+
+            // Flecha pixel art apuntando hacia abajo
+            drawRect(ax + 1, ay, 2, 5, '#ffd166');
+            drawRect(ax - 1, ay + 3, 6, 1, '#ffd166');
+            drawRect(ax, ay + 4, 4, 1, '#ffd166');
+            drawRect(ax + 1, ay + 5, 2, 1, '#ffd166');
+            
+            // Pequeño destello alrededor de la taza
+            if (Math.floor(frameCount / 15) % 2 === 0) {
+                drawRect(MUG_POS.x - 4, MUG_POS.y + 3, 1, 1, '#fff3b0');
+                drawRect(MUG_POS.x + 20, MUG_POS.y + 1, 1, 1, '#fff3b0');
+            }
+        }
+
+        // 6. Efectos de corazones y burbuja de diálogo retro
+        function spawnHearts() {
+            for (let i = 0; i < 4; i++) {
+                hearts.push({
+                    x: character.x + 6 + (i * 4),
+                    y: character.y - 2 - (i % 2) * 4,
+                    vy: -0.35 - (Math.random() * 0.2),
+                    life: 0,
+                    maxLife: 70
+                });
+            }
+        }
+
+        function drawPixelHeart(x, y) {
+            const hx = Math.floor(x);
+            const hy = Math.floor(y);
+            // Forma de corazón 5x5 píxeles
+            drawRect(hx + 1, hy, 1, 1, PALETTE.heart);
+            drawRect(hx + 3, hy, 1, 1, PALETTE.heart);
+            drawRect(hx, hy + 1, 5, 2, PALETTE.heart);
+            drawRect(hx + 1, hy + 3, 3, 1, PALETTE.heart);
+            drawRect(hx + 2, hy + 4, 1, 1, PALETTE.heart);
+            // Brillo blanco
+            drawRect(hx + 1, hy + 1, 1, 1, PALETTE.heartHighlight);
+        }
+
+        function updateAndDrawHearts() {
+            for (let i = hearts.length - 1; i >= 0; i--) {
+                const h = hearts[i];
+                h.life++;
+                h.y += h.vy;
+                if (h.life >= h.maxLife) {
+                    hearts.splice(i, 1);
+                } else {
+                    drawPixelHeart(h.x, h.y);
+                }
+            }
+        }
+
+        // Burbuja de diálogo estilo videojuego clásico
+        function drawSpeechBubble() {
+            if (gameState !== 'HAPPY' && gameState !== 'DONE') return;
+
+            const bx = 46;
+            const by = 14;
+            const bw = 76;
+            const bh = 22;
+
+            // Sombra y marco de la burbuja
+            drawRect(bx + 1, by + 1, bw, bh, '#1e130c');
+            drawRect(bx, by, bw, bh, '#fff8eb');
+            // Borde pixelado
+            drawRect(bx, by, bw, 1, '#1e130c');
+            drawRect(bx, by + bh - 1, bw, 1, '#1e130c');
+            drawRect(bx, by, 1, bh, '#1e130c');
+            drawRect(bx + bw - 1, by, 1, bh, '#1e130c');
+
+            // Pico de la burbuja apuntando al personaje
+            drawRect(bx + 32, by + bh, 4, 2, '#fff8eb');
+            drawRect(bx + 31, by + bh, 1, 2, '#1e130c');
+            drawRect(bx + 36, by + bh, 1, 2, '#1e130c');
+            drawRect(bx + 33, by + bh + 2, 2, 2, '#fff8eb');
+            drawRect(bx + 32, by + bh + 2, 1, 2, '#1e130c');
+            drawRect(bx + 35, by + bh + 2, 1, 2, '#1e130c');
+
+            // Texto pixelado dentro de la burbuja
+            ctx.fillStyle = '#2b1d16';
+            ctx.font = '6px "Press Start 2P", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('¡Qué rico', bx + bw / 2, by + 9);
+            ctx.fillText('cafecito!', bx + bw / 2, by + 18);
+        }
+
+        /**
+         * LÓGICA DE ACTUALIZACIÓN DE ESTADOS (MÁQUINA DE ESTADOS)
+         */
+        function updateScene() {
+            frameCount++;
+
+            switch (gameState) {
+                case 'IDLE':
+                    // Esperando toque del usuario
+                    break;
+
+                case 'WALKING_IN':
+                    character.x += 0.9;
+                    character.walkCycle++;
+                    
+                    // Sonido de pasos sincronizado
+                    if (Math.floor(character.walkCycle) % 10 === 0) {
+                        playStepSound();
+                    }
+
+                    if (character.x >= character.targetX) {
+                        character.x = character.targetX;
+                        gameState = 'REACHING';
+                        stateTimer = 0;
+                        statusText.textContent = '¡Mmm, huele genial!';
+                    }
+                    break;
+
+                case 'REACHING':
+                    stateTimer++;
+                    if (stateTimer >= 20) {
+                        character.holdingMug = true;
+                        character.sipping = true;
+                        gameState = 'DRINKING';
+                        stateTimer = 0;
+                        playSlurpSound();
+                        statusText.textContent = '*Sorb...* ☕';
+                    }
+                    break;
+
+                case 'DRINKING':
+                    stateTimer++;
+                    // Duración del sorbo
+                    if (stateTimer >= 55) {
+                        character.sipping = false;
+                        character.holdingMug = false; // Vuelve a dejar la taza en la mesa
+                        gameState = 'HAPPY';
+                        stateTimer = 0;
+                        spawnHearts();
+                        playHeartSound();
+                        statusText.textContent = '¡Energía recargada! ✨';
+                    }
+                    break;
+
+                case 'HAPPY':
+                    stateTimer++;
+                    if (stateTimer >= 60) {
+                        gameState = 'DONE';
+                        statusText.style.display = 'none';
+                        replayBtn.style.display = 'inline-block';
+                    }
+                    break;
+
+                case 'DONE':
+                    // Estado final esperando si el usuario quiere repetir
+                    break;
+            }
+        }
+
+        /**
+         * BUCLE PRINCIPAL DE RENDERIZADO
+         */
+        function gameLoop() {
+            ctx.clearRect(0, 0, W, H);
+
+            updateScene();
+
+            // 1. Fondo y mesa
+            drawBackground();
+
+            // 2. Personaje (detrás de la taza/mesa)
+            drawCharacter();
+
+            // 3. Calcular posición actual de la taza (en la mesa o en manos del personaje)
+            let currentMugX = MUG_POS.x;
+            let currentMugY = MUG_POS.y;
+
+            if (character.holdingMug) {
+                currentMugX = character.x + 15;
+                currentMugY = character.y + 8;
+            }
+
+            // 4. Dibujar taza y su vapor
+            drawMug(currentMugX, currentMugY);
+            updateAndDrawSteam(currentMugX, currentMugY);
+
+            // 5. Indicadores visuales, corazones y burbuja de texto
+            drawFloatingPrompt();
+            updateAndDrawHearts();
+            drawSpeechBubble();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        /**
+         * EVENTOS DE INTERACCIÓN (TÁCTIL Y CLIC)
+         */
+        function triggerCoffeeAction() {
+            if (gameState !== 'IDLE') return;
+            initAudio();
+            playTone(330, 'square', 0.08);
+            gameState = 'WALKING_IN';
+            statusText.textContent = '¡Alguien viene por su café!';
+        }
+
+        function resetScene() {
+            initAudio();
+            playTone(440, 'square', 0.08);
+            
+            gameState = 'IDLE';
+            stateTimer = 0;
+            character.x = -24;
+            character.walkCycle = 0;
+            character.holdingMug = false;
+            character.sipping = false;
+            hearts = [];
+
+            replayBtn.style.display = 'none';
+            statusText.style.display = 'block';
+            statusText.textContent = 'Toca la taza de café...';
+        }
+
+        // Permitir tocar tanto la taza como el lienzo para mayor comodidad en móviles
+        canvas.addEventListener('click', triggerCoffeeAction);
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            triggerCoffeeAction();
+        }, { passive: false });
+
+        replayBtn.addEventListener('click', resetScene);
+
+        // Iniciar animación al cargar la página
+        window.onload = function() {
+            gameLoop();
+        };
+    </script>
+</body>
+</html>
